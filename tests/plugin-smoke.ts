@@ -2466,7 +2466,7 @@ const logs: any[] = []
 {
   const logs: any[] = []
   const testHooks = await mod.default({
-    client: { app: { log: async (opts: any) => { logs.push(opts) } }, session: { prompt: async () => {} } } as any,
+    client: { app: { log: async (opts: any) => { logs.push(opts) } }, session: { prompt: async () => {}, messages: async () => ({ data: [{ info: { role: "user", agent: "plan" } }] }) } } as any,
     project: {} as any,
     directory: "/tmp",
     worktree: "/tmp",
@@ -2737,7 +2737,7 @@ const logs: any[] = []
 {
   const logs: any[] = []
   const testHooks = await mod.default({
-    client: { app: { log: async (opts: any) => { logs.push(opts) } }, session: { prompt: async () => {} } } as any,
+    client: { app: { log: async (opts: any) => { logs.push(opts) } }, session: { prompt: async () => {}, messages: async () => ({ data: [{ info: { role: "user", agent: "plan" } }] }) } } as any,
     project: {} as any,
     directory: "/tmp",
     worktree: "/tmp",

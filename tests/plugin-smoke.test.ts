@@ -215,12 +215,13 @@ const pickerRecord = entries.get("planReviewModels") as {
 assert.equal(pickerRecord.build?.source, "picker")
 assert.equal(pickerRecord.build?.modelID, "claude-4")
 
-// Ported from the superseded plugin/v2.ts: plan may call plan_review, build may not.
+// Ported from the superseded plugin/v2.ts: plan and build may both call plan_review.
 const planRules = agents.find((agent) => agent.id === "plan")!.permissions.map((rule) => `${rule.action}:${rule.effect}`)
 assert.ok(planRules.includes("plan_review:allow"), planRules.join(","))
 assert.ok(planRules.includes("plan_exit:deny"), planRules.join(","))
 const buildRules = agents.find((agent) => agent.id === "build")!.permissions.map((rule) => `${rule.action}:${rule.effect}`)
-assert.ok(buildRules.includes("plan_review:deny"), buildRules.join(","))
+assert.ok(buildRules.includes("plan_review:allow"), buildRules.join(","))
+assert.ok(buildRules.includes("plan_exit:deny"), buildRules.join(","))
 
 await hooks.get("model.request")?.({
   sessionID: "ses_smoke",

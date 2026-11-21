@@ -88,7 +88,8 @@ export const PlanReviewPlugin = {
 
     // Ported from the superseded plugin/v2.ts. Agent permission rules are the
     // opencode2 equivalent of the V1 `config` hook's per-agent permission map:
-    // plan_review is available to plan and hidden from build.
+    // plan_review is available to both plan and build; plan_exit stays denied so
+    // neither agent can bypass the review with the built-in exit.
     registrations.push(await context.agent.transform((draft) => {
       if (draft.get("plan")) {
         draft.update("plan", (agent) => {
@@ -101,8 +102,11 @@ export const PlanReviewPlugin = {
       }
       if (draft.get("build")) {
         draft.update("build", (agent) => {
-          agent.permissions = agent.permissions.filter((rule) => rule.action !== "plan_review")
-          agent.permissions.push({ action: "plan_review", resource: "*", effect: "deny" })
+          agent.permissions = agent.permissions.filter(
+            (rule) => rule.action !== "plan_review" && rule.action !== "plan_exit",
+          )
+          agent.permissions.push({ action: "plan_review", resource: "*", effect: "allow" })
+          agent.permissions.push({ action: "plan_exit", resource: "*", effect: "deny" })
         })
       }
     }))

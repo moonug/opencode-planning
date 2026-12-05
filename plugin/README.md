@@ -85,7 +85,7 @@ cd plugin
 npm install
 python3 bin/plan-review.py --test
 npm run typecheck
-npm run test:v2
+npm test
 ```
 
 Override the helper path with `PLAN_REVIEW_SCRIPT=<absolute>` if not running from a clone.

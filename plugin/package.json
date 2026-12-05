@@ -34,7 +34,7 @@
   ],
   "scripts": {
     "typecheck": "bun script/typecheck.ts",
-    "test": "bun test ../tests/ && bun tests/v2-tui-smoke.tsx"
+    "test": "bun script/host.ts && bun test ../tests/ && bun --tsconfig-override=.tsconfig.host.json tests/v2-tui-smoke.tsx"
   },
   "keywords": [
     "opencode",

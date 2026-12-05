@@ -4,7 +4,7 @@
 
 Plan review plugin for [opencode](https://opencode.ai). Opens plans in `$EDITOR`, returns a unified diff of the user's edits as feedback for the model.
 
-> **Branch note:** this is the `v2` branch (version `0.4.0-alpha.2`), targeting **opencode2** — the Effect-based host checkout at `~/projects/opencode-v2`. The published `0.3.x` line for opencode V1 lives on `main`; the V1 sections below are retained for reference.
+> **Branch note:** this is the `v2` branch (version `0.4.0-alpha.3`), targeting **opencode2** — the Effect-based host. Type checking needs a host source checkout: set `OPENCODE2_SOURCE` to its root, or keep it at `../opencode` / `../opencode-v2`. The published `0.3.x` line for opencode V1 lives on `main`; the V1 sections below are retained for reference.
 
 ## V2 (opencode2) quick start
 

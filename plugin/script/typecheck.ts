@@ -2,19 +2,32 @@
 /**
  * `tsc --noEmit` for this plugin, against the REAL opencode2 host types.
  *
- * The host types come from the local opencode-v2 checkout (tsconfig `paths`),
- * so tsc also walks that checkout's sources. A few of its internal files do not
- * compile under our stricter options (`packages/ai`), which is noise: those are
- * not our contract and we do not touch them. This wrapper keeps every
- * diagnostic EXCEPT the ones whose file lives in the checkout, and fails the
- * run if anything of ours is reported.
+ * `./host.ts` resolves the host checkout and writes the tsconfig `paths`. tsc
+ * also walks the host sources; a few of them do not compile under our stricter
+ * options (`packages/ai`), which is noise: those are not our contract and we do
+ * not touch them. This wrapper keeps every diagnostic EXCEPT the ones whose
+ * file lives in the checkout, and fails if anything of ours is reported.
  */
 import { spawnSync } from "node:child_process"
+import { realpathSync, unlinkSync } from "node:fs"
+import { join, relative } from "node:path"
+import { HOST_TSCONFIG, writeHostTsconfig } from "./host"
 
-const HOST_PREFIX = "/opencode-v2/"
+const PLUGIN_DIR = realpathSync(join(import.meta.dir, ".."))
 const DIAGNOSTIC = /^\S.*\(\d+,\d+\): error TS\d+/
 
-const result = spawnSync("bunx", ["tsc", "--noEmit"], { encoding: "utf8" })
+const hostRoot = writeHostTsconfig()
+
+let result
+try {
+  result = spawnSync("bunx", ["tsc", "--noEmit", "-p", HOST_TSCONFIG], {
+    encoding: "utf8",
+    cwd: PLUGIN_DIR,
+  })
+} finally {
+  unlinkSync(HOST_TSCONFIG)
+}
+
 const output = `${result.stdout ?? ""}${result.stderr ?? ""}`
 
 // Diagnostics span multiple lines; only the header carries the file path.
@@ -24,7 +37,9 @@ for (const line of output.split("\n")) {
   else if (blocks.length > 0 && /^\s+\S/.test(line)) blocks[blocks.length - 1]!.push(line)
 }
 
-const ours = blocks.filter((block) => !block[0]!.includes(HOST_PREFIX))
+const hostPrefix = relative(PLUGIN_DIR, hostRoot).split("\\").join("/") + "/"
+const inHost = (line: string) => line.includes(hostPrefix) || line.includes(hostRoot + "/")
+const ours = blocks.filter((block) => !inHost(block[0]!))
 const hostNoise = blocks.length - ours.length
 
 if (result.error) {
@@ -39,7 +54,7 @@ if (ours.length > 0) {
 }
 
 if (hostNoise > 0) {
-  console.log(`typecheck: ok (${hostNoise} pre-existing diagnostic(s) ignored inside the opencode-v2 checkout)`)
+  console.log(`typecheck: ok (${hostNoise} pre-existing diagnostic(s) ignored inside ${hostRoot})`)
 } else {
   console.log("typecheck: ok")
 }

@@ -2,7 +2,7 @@
 
 ## V2 branch override (opencode2)
 
-This branch targets the opencode2 host (`~/projects/opencode-v2`, branch `vibeguard-hooks`), not the V1 fork. Everything below overrides the V1 guidance in this file.
+This branch targets the opencode2 host (the fork's `vibeguard-hooks` branch), not the V1 fork. Everything below overrides the V1 guidance in this file.
 
 **Entrypoints**
 - Server plugin: package root `.` → `plugin/v2/index.ts`, default export `{ id, setup }` (promise plugin API). Load it by plugin DIRECTORY path in `~/.config/opencode-v2/opencode.jsonc`: `"plugins": ["/Users/moonug/projects/opencode-planning-v2/plugin"]`.
@@ -10,7 +10,7 @@ This branch targets the opencode2 host (`~/projects/opencode-v2`, branch `vibegu
 - `plugin/index.ts` / `plugin/tui-plugin.tsx` are retained V1 references. Do not run the V1 self-installer or create command/TUI symlinks on this branch.
 
 **Host contract (verified against the real source, not fakes)**
-- Types come from `@opencode-ai/plugin/v2` via tsconfig `paths` → the `../opencode-v2` checkout. The checkout's promise-bridge work (the `model.request`/`text.complete` hooks and `instructions` on SessionDomain) is load-bearing: never reset or stash that checkout.
+- Types come from `@opencode-ai/plugin/v2` in a host source checkout. `plugin/script/host.ts` finds it from `OPENCODE2_SOURCE`, else a sibling `../opencode` or `../opencode-v2`, and generates `.tsconfig.host.json` (gitignored) for tsc and Bun. The checkout's promise-bridge work (the `model.request`/`text.complete` hooks and `instructions` on SessionDomain) is load-bearing: never reset or stash that checkout.
 - Persistence: `session.instructions.entry.{list,put,remove}` (`v2InstructionAdapter` in `model-store.ts`). The old `context.storage` design (removed `plugin/v2.ts`) does not exist in the host.
 - Model capture: `session.hook("model.request")`, guard `kind === "primary"`. It fires AFTER the primary model is locked; `event.model` is a read-only `Model.Ref {id, providerID, variant?}`; the hook may reshape only `system`, `messages`, `headers`.
 - Picker capture: `context.event.subscribe({signal})` on setup, filter `session.model.selected`. The envelope is `{type, data: {sessionID, model}}` — `data`, not V1-style properties, and NO agent field. Attribute the pick to the session's current agent via `session.get({sessionID}).agent` (projector-maintained); hardcoding `"build"` would write plan-agent picks into the build slot, i.e. the V1 plan-model leak. The subscription reconnects after a 5s delay on stream error and is aborted by the cleanup returned from `setup`.
@@ -32,7 +32,7 @@ This branch targets the opencode2 host (`~/projects/opencode-v2`, branch `vibegu
 
 **Host build requirement**
 - The v2 plugin needs an opencode2 build containing the `vibeguard-hooks` commit `feat(plugin): expose model.request/text.complete hooks and session instructions`.
-- Rebuild: `cd ../opencode-v2/packages/cli && bun run build --single --skip-install --outdir=dist-opencode2`; `~/.local/bin/opencode2-bin` is a symlink into that dist, so it refreshes in place.
+- Rebuild from the host checkout: `cd "$OPENCODE2_SOURCE/packages/cli" && bun run build --single --skip-install --outdir=dist-opencode2`; `~/.local/bin/opencode2-bin` is a symlink into that dist, so it refreshes in place.
 - The wrapper `~/.local/bin/opencode2` sets `OPENCODE_CONFIG_DIR` (`OPENCODE_V2_CONFIG_DIR` to override). A running daemon keeps the config from its start: kill stale `opencode2 serve --service` processes after a rebuild (SIGTERM is ignored; use SIGKILL). Plugin reload is all-or-nothing per location — one throwing plugin (e.g. `ponytail-v2` calling the removed `editor.add`) leaves the location with ZERO plugins.
 - Plugin config quirks: ids are paths, duplicate ids abort the whole reload, and removal syntax is `-<id>`.
 - After the first boot `plugin list` can return empty while activation settles; query again.

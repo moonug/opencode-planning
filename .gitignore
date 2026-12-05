@@ -12,4 +12,5 @@ __pycache__/
 .agents/
 .claude/
 .opencode/
+_bmad/
 _bmad-output/

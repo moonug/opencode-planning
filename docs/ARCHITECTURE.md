@@ -88,17 +88,19 @@ The V2 branch targets the OpenCode V2 beta plugin contracts. `plugin/package.jso
 
 ## Files
 
-- `bin/plan-review.py` — Python helper. All editor-overlay logic, difflib, sentinel pattern, fallback cascade. Pure stdlib.
-- `plugin/server.ts`, `plugin/v2.ts` — V2 server entrypoint and implementation: transforms, hooks, durable event tracking, commands, and tool registration.
+- `bin/plan-review.py` — Python helper. All editor-overlay logic, difflib, sentinel pattern, fallback cascade. Pure stdlib. Tracks the long-running editor child and kills it on SIGTERM/SIGINT/SIGHUP (exit 128+signo) so an aborted review never orphans an editor on the tty.
+- `plugin/index.ts` — legacy V1 server plugin: tool registration, slash commands, system prompt injection, `chat.message` hook with the synthetic-prompt guard, and `exitPlanMode` resolution. Retained as a migration reference; the V2 entrypoint is `plugin/v2/index.ts`.
+- `plugin/review-helper.ts` — `runReviewHelper`: spawns the helper, collects stdout/stderr, and on `ToolContext.abort` kills it (SIGTERM → SIGKILL after 2s) and throws, because empty stdout means the plan is approved.
+- `plugin/tui-plugin.tsx` — legacy V1 TUI plugin: explicit picker-event tracking, home-draft flush via `mergeHomeFlush`, sidebar model block, serialized metadata writes.
+- `plugin/v2/` — V2 server implementation: transforms, hooks, durable event tracking, commands, and tool registration.
 - `plugin/tui.tsx`, `plugin/tui-v2.tsx` — V2 TUI entrypoint and display-only sidebar contribution.
-- `plugin/index.ts`, `plugin/tui-plugin.tsx` — legacy V1 implementations retained as migration references on this branch; the V1 branch remains unchanged.
 - `plugin/model-store.ts` — `updateRecord` (single GET → mutate → PUT), `captureImplicit`, `writePicker`, `writeCommand`, `mergeHomeFlush`, `readRecord`. Legacy `planReviewDeferredPicks` read as one-shot fallback; next write migrates.
 - `plugin/resolution.ts` — `exitPlanMode`, `resolveBuildModel`, `getBuildAgentModel`, `getGlobalModel`, `getSessionHistoryBuildMessage`, `listAvailableModels`, `formatProviderList`, `parseModelString`.
 - `plugin/system-prompt.ts` — `systemTransform`, `messagesTransform`.
 - `plugin/commands.ts` — `handleSetBuildModel`, `handlePlanDiag`, `handlePlanReview` (`/set-build-model` writes `pinned: true`).
-- `plugin/install.ts` — legacy V1 self-install implementation; V2 does not invoke it.
+- `plugin/install.ts` — `installSelf`, `ensureCommandLinks`, `ensureManagedLink`, `ensureExecutable`, `ensureCommandSymlink`, `scriptPath` (reads `PLAN_REVIEW_SCRIPT` lazily at call time), `TUI_PLUGIN_PATH`. V2 does not invoke it.
 - `plugin/helpers.ts` — `logged`, `visibleErr`, `withTimeoutSafe`, `log`.
 - `commands/plan-review.md`, `commands/set-build-model.md`, `commands/plan-diag.md` — slash-command bodies. Tell the model what to do when invoked.
-- `tests/plugin-smoke.ts` — legacy V1 smoke coverage.
-- `tests/v2-plugin-smoke.ts` — V2 transforms, durable storage, command acknowledgements, context rewriting, and plan→build switch ordering.
+- `tests/plugin-smoke.test.ts` — legacy V1 and V2 smoke coverage.
+- `tests/model-store.test.ts`, `tests/helper-errors.test.ts` — durable model records and helper error descriptions.
 - `plugin/tests/v2-tui-smoke.tsx` — V2 TUI registration and sidebar rendering.

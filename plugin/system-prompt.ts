@@ -4,9 +4,7 @@ import { logged } from "./helpers"
  * System prompt injection: rewrite plan_exit/ExitPlanMode references in
  * existing system blocks and append the plan_review enforcement block.
  *
- * Skips:
- *   - the title generator ("generate a title")
- *   - the build agent (last user message was from build)
+ * Only applies to sessions whose latest user message selects the plan agent.
  */
 export async function systemTransform(
   client: any,
@@ -22,21 +20,16 @@ export async function systemTransform(
   const joined = output.system.join("\n").toLowerCase()
   if (joined.includes("title generator") || joined.includes("generate a title")) return
 
-  if (input.sessionID) {
-    try {
-      const msgs = await client.session.messages({ path: { id: input.sessionID } })
-      const data = (msgs as any)?.data ?? msgs
-      const list = Array.isArray(data) ? data : []
-      for (let i = list.length - 1; i >= 0; i--) {
-        const m = list[i]
-        if (m?.info?.role === "user" && m?.info?.agent) {
-          if (m.info.agent === "build") return
-          break
-        }
-      }
-    } catch (e) {
-      console.error(`plan-review: agent check failed: ${(e as Error)?.message ?? String(e)}`)
-    }
+  if (!input.sessionID) return
+  try {
+    const msgs = await client.session.messages({ path: { id: input.sessionID } })
+    const data = (msgs as any)?.data ?? msgs
+    const list = Array.isArray(data) ? data : []
+    const latestUser = [...list].reverse().find((m) => m?.info?.role === "user")
+    if (latestUser?.info?.agent !== "plan") return
+  } catch (e) {
+    console.error(`plan-review: agent check failed: ${(e as Error)?.message ?? String(e)}`)
+    return
   }
 
   let rewrites = 0
@@ -73,8 +66,10 @@ Call \`plan_review\` with the full plan markdown as the \`plan\` argument. If yo
  */
 export async function messagesTransform(
   client: any,
-  output: { messages?: Array<{ parts?: Array<{ type?: string; text?: string }> }> }
+  output: { messages?: Array<{ info?: { role?: string; agent?: string }; parts?: Array<{ type?: string; text?: string }> }> }
 ): Promise<void> {
+  const latestUser = [...(output.messages ?? [])].reverse().find((m) => m.info?.role === "user")
+  if (latestUser?.info?.agent !== "plan") return
   let rewrites = 0
   let reminders = 0
   for (const msg of output.messages ?? []) {

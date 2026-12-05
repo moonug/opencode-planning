@@ -7,7 +7,7 @@ import { setBuildModel, planDiag } from "./commands"
 import { type Context, type Model, type Tool, type ToolContext } from "./context"
 import { log } from "./helpers"
 import { describeHelperFailure, describeTempPrepareFailure } from "../helper-errors"
-import { SCRIPT_PATH } from "../install"
+import { scriptPath } from "../install"
 import { captureImplicit, v2InstructionAdapter, writePicker } from "../model-store"
 import { exitPlanMode, type PickerGuard } from "./resolution"
 import { systemTransform, type ContextHook } from "./system-prompt"
@@ -215,7 +215,7 @@ async function runPlanReview(planText: string): Promise<string> {
 
 function runHelper(tmpPath: string): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(SCRIPT_PATH, ["--file", tmpPath], { stdio: ["ignore", "pipe", "pipe"] })
+    const child = spawn(scriptPath(), ["--file", tmpPath], { stdio: ["ignore", "pipe", "pipe"] })
     const stdout: Buffer[] = []
     const stderr: Buffer[] = []
     child.stdout.on("data", (chunk: Buffer) => stdout.push(chunk))

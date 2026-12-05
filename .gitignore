@@ -7,3 +7,9 @@ __pycache__/
 *.bak
 *.tmp
 *.tgz
+
+# Local agent tooling and BMAD outputs
+.agents/
+.claude/
+.opencode/
+_bmad-output/

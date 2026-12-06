@@ -4,6 +4,47 @@
 
 Plan review plugin for [opencode](https://opencode.ai). Opens plans in `$EDITOR`, returns a unified diff of the user's edits as feedback for the model.
 
+> **Branch note:** this is the `host-2.4.1` branch (version `0.4.0-alpha.4`), targeting the opencode2 2.4.1 host. Type checking needs a host source checkout of the 2.4.1 line: set `OPENCODE2_SOURCE` to its root, or keep one at `../opencode` / `../opencode-v2`. The published `0.3.x` line for opencode V1 lives on `main`; the V1 sections below are retained for reference.
+
+## V2 (opencode2) quick start
+
+Add the plugin **directory** to the profile config:
+
+```jsonc
+{
+  "plugins": ["/abs/path/to/opencode-planning/plugin"]
+}
+```
+
+Restart opencode2. After rebuilding the host binary, kill stale `opencode2 serve --service` daemons first — a daemon keeps the config and code from its start.
+
+What differs from V1:
+
+- model selections are native (`Session.experimental.agentModels`, TUI `ui.model.snapshot()`); `planReviewModels` session metadata is a legacy fallback only;
+- `set_build_model` writes a pinned native Build selection; the plugin no longer captures implicit requests or picker events;
+- review defaults to a local agterm web overlay; `mode: "editor"` uses `$EDITOR` instead;
+- `plan_review`, `set_build_model`, `plan_diag` are tools; opencode2 has no plugin command registration, so declare `/plan-diag`-style shortcuts in `config.commands`;
+- agent permissions are patched through `agent.transform` rules (plan may call `plan_review`, build may not);
+- the TUI sidebar (`./tui` → `plugin/tui-v2.tsx`) reads `ui.model.snapshot()` and public session data.
+
+### Web review (webrev)
+
+`plan_review` renders the plan as Markdown in an agterm overlay by default. Only Submit with no notes approves the plan; Submit with notes returns them to the planning agent; Cancel, interruption and helper errors never approve or switch the agent. The TUI has five seconds to claim a request; after that the review has no time limit. This mode needs macOS, an active agterm pane, Python 3.10+ and agterm 0.38.1+ with `cookbook/annotate-document`. Pass `mode: "editor"` for the `$EDITOR` flow.
+
+### Slash commands
+
+Copy [`plugin/commands-v2.jsonc`](plugin/commands-v2.jsonc) into the profile config (merge the `commands` key) to get `/plan-diag`, `/set-build-model` and `/plan-review`. The host substitutes `$ARGUMENTS` with whatever follows the command name.
+
+### Development
+
+```sh
+cd plugin
+npm install
+OPENCODE2_SOURCE=/path/to/opencode npm run typecheck
+OPENCODE2_SOURCE=/path/to/opencode npm test
+python3 bin/plan-review.py --test
+```
+
 ## Origin
 
 Adapted from the Claude Code `planning` plugin in [`umputun/cc-thingz`](https://github.com/umputun/cc-thingz) (MIT). The original targets Claude Code via `PreToolUse` hooks; this project targets opencode via a custom tool + system-prompt injection.
@@ -89,7 +130,7 @@ cd plugin
 npm install
 python3 bin/plan-review.py --test
 cd ..
-EDITOR=true bun tests/plugin-smoke.ts
+EDITOR=true bun test ./tests/plugin-smoke.test.ts
 ```
 
 Override the helper path with `PLAN_REVIEW_SCRIPT=<absolute>` if not running from a clone.
@@ -110,7 +151,8 @@ opencode-planning/
 │   ├── package.json
 │   ├── bin/plan-review.py         # Python helper (stdlib only)
 │   └── commands/                  # slash commands (auto-symlinked)
-├── tests/plugin-smoke.ts          # end-to-end smoke (~70 checks incl. P1–P4 regressions)
+├── tests/model-store.test.ts      # v1, legacy v2, and V2 instruction wire contracts
+├── tests/plugin-smoke.test.ts     # legacy server and V2 plugin smoke tests
 └── .github/workflows/publish.yml  # npm Trusted Publishing (OIDC)
 ```
 

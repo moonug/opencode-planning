@@ -15,8 +15,8 @@ export function log(client: any, level: "debug" | "info" | "warn" | "error", mes
  * Fire-and-forget variant of log() that never swallows an error silently.
  * Per AGENTS.md: `catch {}` is forbidden. This is the only place in this
  * codebase where a catch is allowed to fail open — it routes the failure
- * through console.error so it lands in terminal stderr even when the
- * server log API is unreachable.
+ * through console.error so it lands in terminal stderr even when the server
+ * log API is unreachable.
  */
 export function logged(
   client: any,

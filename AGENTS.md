@@ -1,5 +1,35 @@
 # AGENTS.md
 
+This branch targets the opencode2 2.4.1 host (`@opencode/plugin`, promise API), not the V1 fork. Everything below overrides the V1 guidance in this file.
+
+**Entrypoints**
+- Server plugin: package root `.` → `plugin/server.ts` → `plugin/v2/index.ts`, default export `{ id, setup }`. Load it by plugin DIRECTORY path in the profile config.
+- TUI: `./tui` → `plugin/tui-v2.tsx`; the host resolves `<dir>/tui` for a directory plugin. It contributes one `sidebar.content` slot.
+- `plugin/index.ts` / `plugin/tui-plugin.tsx` are retained V1 references. Do not run the V1 self-installer or create command/TUI symlinks on this branch.
+
+**Host contract (verified against the real source, not fakes)**
+- Types come from `@opencode/plugin` in a host source checkout of the 2.4.1 line (`v241-local`). `plugin/script/host.ts` resolves it from `OPENCODE2_SOURCE`, else `../opencode` / `../opencode-v2`, and generates `.tsconfig.host.json` (gitignored) for tsc and Bun. That checkout needs its dependencies installed; the plugin pins `effect` to the host catalog version (4.1.0) and `@opentui/solid` 0.6.8.
+- Model state: native `Session.experimental.agentModels` and `ui.model.snapshot()` are authoritative. `set_build_model` writes a pinned native Build selection; the plugin keeps `planReviewModels` session metadata only as a legacy fallback and no longer captures implicit model requests.
+- Handoff: `exitPlanMode` reads the native Build entry (variant included). If it is missing, it accepts an explicit `agent.build.model`, then `config.model`; it never borrows the Plan model and never scans history. A configuration fallback becomes the Session's unpinned Build selection.
+- Tools: promise tools declare `input`/`output` as Effect Schemas and return the decoded value through `textResult`. Do NOT wrap in `{structured, content}` — that is an internal host shape.
+- Permissions: `agent.transform` + `Agent.Info.permissions` rules `{action, resource, effect}` keep `plan_review` allowed and `plan_exit` denied for both agents.
+- Web review: `plan_review` defaults to a local agterm web review (`mode: "editor"` opts out). It uses `@opencode/plugin/rpc` plus `webrev/scripts/webrev.py` and agterm's `cookbook/annotate-document`. Only Submit with no notes approves; cancel, interruption and helper errors never approve or switch. The TUI has five seconds to claim a request; after that the review has no time limit.
+- Commands: config-document `commands` (`plugin/commands-v2.jsonc`); a plugin cannot register them.
+
+**Host build requirement**
+- The plugin needs an opencode2 2.4.1 build. Rebuild from the host checkout: `cd "$OPENCODE2_SOURCE/packages/cli" && bun run build --single --skip-install --outdir=dist-opencode2`; `~/.local/bin/opencode2-bin` is a symlink into that dist, so it refreshes in place.
+- The wrapper `~/.local/bin/opencode2` sets `OPENCODE_CONFIG_DIR` (`OPENCODE_V2_CONFIG_DIR` to override). A running daemon keeps the config from its start: kill stale `opencode2 serve --service` processes after a rebuild (SIGTERM is ignored; use SIGKILL). Plugin reload is all-or-nothing per location — one throwing plugin leaves the location with ZERO plugins.
+- Plugin config quirks: ids are paths, duplicate ids abort the whole reload, and removal syntax is `-<id>`.
+- After the first boot `plugin list` can return empty while activation settles; query again.
+
+**Validation**
+- `OPENCODE2_SOURCE=<host> npm run typecheck` (wraps tsc; ignores the checkout's own pre-existing diagnostics).
+- `OPENCODE2_SOURCE=<host> npm test` (24 bun tests plus the TUI smoke; Bun prints a harmless `tsconfig-override` internal warning).
+- `python3 bin/plan-review.py --test`.
+- E2E: `~/.local/bin/opencode2 plugin list` must contain `opencode-plan-review`; `debug agents` must show the plan/build `plan_review` rules.
+
+The V1 guidance below applies only when maintaining the retained legacy entrypoints or the V1 branch.
+
 ## Errors
 
 - `catch {}` — forbidden. Empty catch swallows errors and turns debugging into hell. At minimum: log it, rethrow, or add a comment explaining why it's intentionally ignored.
@@ -63,7 +93,7 @@ Before every plugin release or fork rebuild, run on a real terminal:
 ## Diagnostics (log/DB locations + evidence patterns)
 
 - **Server log**: `~/.local/share/opencode/log/opencode.log`. Key greps:
-  - `plan-review: plugin init|plugin loaded` — which plugin version EACH running instance actually holds (run-id in `run=` field; long-running instances keep pre-refactor code in memory — check this FIRST when logs look wrong)
+  - `plan-review: plugin init|plugin loaded` — V1 fork only: the v2 plugin logs via `console.log`, which never reaches this file, so for opencode2 sessions the activation evidence is `opencode2 plugin list` + `debug agents` (see the V2 override section). For V1 it shows which plugin version EACH running instance actually holds (run-id in `run=` field; long-running instances keep pre-refactor code in memory — check this FIRST when logs look wrong)
   - `schema rejection kind=Payload` — server rejected an SDK call; correlate its timestamp with `HOOK FIRED` lines 1–3ms earlier to identify the caller
   - `stream providerID=... session.id=` — ground truth for the model the server ACTUALLY streamed (TUI display can differ)
   - `created id=... version=...` — reveals which binary created a session (binary-provenance forensics)

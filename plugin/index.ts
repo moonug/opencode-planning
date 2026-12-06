@@ -268,4 +268,4 @@ export const PlanReviewPlugin: Plugin = async ({ client, serverUrl }) => {
   }
 }
 
-export default PlanReviewPlugin
+export default { id: "opencode-plan-review", server: PlanReviewPlugin }

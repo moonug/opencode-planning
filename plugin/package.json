@@ -1,32 +1,43 @@
 {
   "name": "opencode-plan-review",
-  "version": "0.3.3",
-  "description": "opencode plugin: review plans in $EDITOR with per-agent model tracking",
+  "version": "0.4.0-alpha.4",
+  "description": "opencode2 plugin: review plans as rendered Markdown or in $EDITOR, with per-agent model tracking",
   "type": "module",
-  "main": "index.ts",
+  "main": "server.ts",
   "engines": {
     "node": ">=24"
   },
   "exports": {
-    ".": "./index.ts",
-    "./tui": "./tui-plugin.tsx"
+    ".": "./server.ts",
+    "./tui": "./tui.tsx",
+    "./v1": "./index.ts",
+    "./v1/tui": "./tui-plugin.tsx"
   },
   "files": [
+    "server.ts",
+    "v2/",
     "index.ts",
+    "review-helper.ts",
     "tui-plugin.tsx",
+    "tui.tsx",
+    "tui-v2.tsx",
     "helpers.ts",
+    "helper-errors.ts",
     "install.ts",
     "resolution.ts",
     "system-prompt.ts",
     "commands.ts",
     "model-store.ts",
+    "webrev/",
     "bin/",
     "commands/",
+    "commands-v2.jsonc",
     "LICENSE",
     "README.md"
   ],
   "scripts": {
-    "typecheck": "tsc --noEmit"
+    "typecheck": "bun script/typecheck.ts",
+    "test": "bun script/host.ts && bun --tsconfig-override=.tsconfig.host.json test ../tests/ && bun --tsconfig-override=.tsconfig.host.json tests/v2-tui-smoke.tsx"
   },
   "keywords": [
     "opencode",
@@ -42,13 +53,27 @@
     "url": "https://github.com/moonug/opencode-planning"
   },
   "dependencies": {
-    "@opentui/solid": "0.4.5",
-    "@opencode-ai/plugin": "*",
-    "jsonc-parser": "^3.3.1",
-    "solid-js": "1.9.12"
+    "effect": "4.1.0",
+    "jsonc-parser": "^3.3.1"
+  },
+  "peerDependencies": {
+    "@opentui/solid": ">=0.6.8",
+    "solid-js": ">=1.9.0"
+  },
+  "peerDependenciesMeta": {
+    "@opentui/solid": {
+      "optional": true
+    },
+    "solid-js": {
+      "optional": true
+    }
   },
   "devDependencies": {
+    "@types/bun": "1.3.14",
+    "@opencode-ai/plugin": "*",
+    "@opentui/solid": "0.6.8",
     "@types/node": "^26.1.1",
+    "solid-js": "1.9.12",
     "typescript": "^7.0.2"
   }
 }

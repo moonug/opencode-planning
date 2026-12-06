@@ -1,40 +1,41 @@
 /** @jsxImportSource @opentui/solid */
-/**
- * opencode2 TUI sidebar: per-agent (plan/build) model picks for the session.
- *
- * Real host API: `Plugin.define({ id, setup })` from `@opencode-ai/plugin/v2/tui`,
- * `context.ui.slot(name, render)` (packages/plugin/src/v2/tui/context.ts:183).
- * The plugin context exposes no theme, so this view uses no colors — the active
- * agent is marked with a glyph instead.
- *
- * The TUI loads this through the plugin DIRECTORY entry in the v2 config: for a
- * directory target it resolves `<dir>/tui` (tui/src/plugin/context.tsx:348), which
- * is why `plugin/tui.tsx` re-exports this module.
- */
-import { Plugin } from "@opencode-ai/plugin/v2/tui"
+/** Display authoritative per-agent records without guessing from message history. */
+import { Plugin } from "@opencode/plugin/tui"
 import { createMemo, For } from "solid-js"
+import { listenWebrev } from "./v2/webrev-tui"
 
 type ModelRef = { readonly providerID: string; readonly id: string; readonly variant?: string }
 
 const AGENTS = ["plan", "build"] as const
 
-function isKnownAgent(value: unknown): value is (typeof AGENTS)[number] {
-  return value === "plan" || value === "build"
-}
-
 function modelsForSession(context: Plugin.Context, sessionID: string) {
   const models: Partial<Record<(typeof AGENTS)[number], ModelRef>> = {}
-  let active: string | undefined
-
-  for (const message of context.data.session.message.list(sessionID)) {
-    if (message.type === "agent-switched") active = message.agent
-    if (message.type === "model-switched" && isKnownAgent(active)) models[active] = message.model
-    if (message.type === "assistant" && isKnownAgent(message.agent)) models[message.agent] = message.model
-  }
-
+  const pinned: Partial<Record<(typeof AGENTS)[number], boolean>> = {}
+  const snapshot = context.ui.model.snapshot()
   const session = context.data.session.get(sessionID)
-  if (isKnownAgent(session?.agent) && session.model) models[session.agent] = session.model
-  return { active: session?.agent, models }
+  const current = snapshot.sessionID === sessionID
+  for (const agent of AGENTS) {
+    if (current) {
+      const selection = snapshot.agentModels[agent]
+      if (!selection) continue
+      models[agent] = {
+        providerID: selection.providerID,
+        id: selection.modelID,
+        ...(selection.variant ? { variant: selection.variant } : {}),
+      }
+      pinned[agent] = selection.pinned === true
+      continue
+    }
+    const selection = session?.experimental?.agentModels?.[agent]
+    if (!selection) continue
+    models[agent] = {
+      providerID: selection.model.providerID,
+      id: selection.model.id,
+      ...(selection.model.variant ? { variant: selection.model.variant } : {}),
+    }
+    pinned[agent] = selection.pinned === true
+  }
+  return { active: current ? snapshot.agentID : session?.agent, models, pinned }
 }
 
 function modelLabel(context: Plugin.Context, model: ModelRef | undefined) {
@@ -57,7 +58,7 @@ function View(props: { context: Plugin.Context; sessionID: string }) {
           <box flexDirection="row" gap={1}>
             <text flexShrink={0}>{state().active === agent ? "▸" : "•"}</text>
             <text wrapMode="word">
-              <b>{agent.charAt(0).toUpperCase() + agent.slice(1)}</b> {modelLabel(props.context, state().models[agent])}
+              <b>{agent.charAt(0).toUpperCase() + agent.slice(1)}</b> {modelLabel(props.context, state().models[agent])}{state().pinned[agent] ? " [pinned]" : ""}
             </text>
           </box>
         )}
@@ -69,6 +70,8 @@ function View(props: { context: Plugin.Context; sessionID: string }) {
 export default Plugin.define({
   id: "plan-review.tui",
   setup(context) {
-    return context.ui.slot("sidebar.content", (props) => <View context={context} sessionID={props.sessionID} />)
+    const stop = listenWebrev(context)
+    const unslot = context.ui.slot({ append: "sidebar.content", render: (props) => <View context={context} sessionID={props.sessionID} /> })
+    return () => { stop(); unslot() }
   },
 })

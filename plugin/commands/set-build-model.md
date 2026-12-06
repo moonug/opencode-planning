@@ -8,9 +8,8 @@ Override which model the session switches to when `/plan-review` (or the
 `plan_review` tool) approves a plan and the session auto-exits to the
 build agent.
 
-The override is stored in durable plugin storage for this session and
-survives opencode restarts. For a default shared by new sessions, configure
-the build agent model in `opencode.jsonc`.
+The selection is stored in the native Session state and survives opencode
+restarts. Global model preferences seed new sessions only.
 
 Usage:
 
@@ -22,17 +21,17 @@ Usage:
 - `/set-build-model <provider>/<model-id>` — set directly, e.g.
   `/set-build-model ya-glm/glm`.
 
-Resolution priority on plan approval (first match wins):
+Resolution on plan approval:
 
-1. Durable `planReviewModels.build` record captured for this session
-2. Last build-agent model reconstructed from session history
-3. Build-agent model from `opencode.jsonc`
-4. Global default model
+1. The session's selected Build model and variant, if present. If unavailable,
+   the handoff fails closed instead of silently choosing another model.
+2. The `build` agent's configured model.
+3. The configured default model.
 
-This command pins the durable record. Later implicit prompt captures leave
-the pin alone. An explicit committed picker choice or another
-`/set-build-model` replaces it; `/plan-diag reset` clears it.
+This command pins the session's Build selection. A later explicit picker
+choice replaces it; `/plan-diag reset` clears the session's Plan and Build
+selections. Neither operation changes global preferences.
 
-OpenCode V2 publishes durable `session.model.selected` events when a model
-selection is committed. The server plugin attributes those events to the
-active agent; it never reads global `model.json`.
+Picker choices are saved immediately through the native per-agent Session
+selection API. Saving a choice does not switch the executing agent or model;
+Planning handoff remains the point that switches to Build.

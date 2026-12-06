@@ -1,27 +1,7 @@
-/**
- * Single source of truth for per-session model picks.
- *
- * Each session carries ONE instruction entry (`planReviewModels`) holding at
- * most one entry per agent (plan / build). All writers — chat.message
- * capture, TUI explicit picker, home→session flush, /set-build-model — go
- * through this module via `updateRecord` (single GET → mutate → PUT). No
- * timestamp sort across mixed clocks: the record IS the current pick.
- *
- * Precedence is decided at WRITE time:
- *   - explicit sources (picker event, /set-build-model) overwrite freely;
- *   - /set-build-model also sets `pinned: true`, which makes implicit
- *     captures (`captureImplicit`) skip that agent;
- *   - chat.message captures are implicit, last-write-wins;
- *   - home flush fills ONLY agents with no existing record (merge-if-absent).
- *
- * Resolution in `exitPlanMode` reads the record and falls back by source
- * ABSENCE (history scan → agent config → config.model → refuse). There is
- * no read-time tournament.
- *
- * Legacy `planReviewDeferredPicks` metadata is read as a one-shot fallback
- * for sessions written before v0.3.0; the next write migrates to the new
- * key. See PRD §FR-8.
- */
+/** Session metadata is authoritative; precedence is applied at write time. */
+
+import { Schema } from "effect"
+import type { Session } from "./v2/context"
 
 export type ModelRef = { providerID: string; modelID: string; variant?: string }
 
@@ -142,39 +122,23 @@ export function v2SdkAdapter(client: V2SessionClient): SdkAdapter {
   }
 }
 
-/**
- * The V2 Promise session slice this adapter needs, derived from the real host
- * type so the wire shape cannot drift from `session.instructions.entry`.
- */
-export type SessionInstructions = {
-  readonly instructions: import("./v2/context").Context["session"]["instructions"]
-}
-
-/** Build the V2 Promise adapter backed by durable instruction entries. */
-export function v2InstructionAdapter(session: SessionInstructions): SdkAdapter {
-  type EntryPutValue = Parameters<typeof session.instructions.entry.put>[0]["value"]
+/** Native metadata replaces the complete map; callers always merge a fresh read. */
+export function nativeMetadataAdapter(session: Session, signal?: AbortSignal): SdkAdapter {
   return {
     async getMetadata(sessionID) {
-      // Fail open like v1SdkAdapter: an unreachable entry store must not take
-      // down plan resolution (resolution falls back to agent/config/history).
-      try {
-        const entries = await session.instructions.entry.list({ sessionID })
-        const record = entries.find((entry) => entry.key === METADATA_KEY)?.value
-        if (!record || typeof record !== "object" || Array.isArray(record)) return {}
-        return { [METADATA_KEY]: record }
-      } catch (err) {
-        console.error(
-          `plan-review: v2 getMetadata failed for session=${sessionID}: ${(err as Error)?.message ?? String(err)}`
-        )
-        return {}
-      }
+      signal?.throwIfAborted()
+      const result = await session.get({ sessionID }, { signal })
+      signal?.throwIfAborted()
+      return result.metadata ?? {}
     },
     async setMetadata(sessionID, metadata) {
-      const value = metadata[METADATA_KEY]
-      if (value === undefined) return session.instructions.entry.remove({ sessionID, key: METADATA_KEY })
-      // The record is plain JSON by construction (providerID/modelID strings,
-      // variant string, numeric timestamp) — cast at the host boundary only.
-      return session.instructions.entry.put({ sessionID, key: METADATA_KEY, value: value as EntryPutValue })
+      // Generated Promise types use mutable JSON arrays; validation above the
+      // transport boundary guarantees the same JSON values as the schema.
+      const value = Schema.decodeUnknownSync(Schema.Record(Schema.String, Schema.Json))(metadata)
+      signal?.throwIfAborted()
+      const result = await session.update({ sessionID, metadata: value as Parameters<typeof session.update>[0]["metadata"] }, { signal })
+      signal?.throwIfAborted()
+      return result
     },
   }
 }
@@ -206,13 +170,10 @@ async function fetchMetadata(sdk: SdkAdapter, sessionID: string): Promise<Record
   return sdk.getMetadata(sessionID)
 }
 
-// Per-session in-flight write chains. The instructions.entry read-modify-
-// write is only atomic if concurrent writers for the same session serialize;
-// the host gives no scheduling order between the model.request hook, the
-// context hook path, and a TUI write landing on the same record.
+// Concurrent hooks have no host scheduling order; serialize the entire mutation.
 const inFlight = new Map<string, Promise<unknown>>()
 
-function serializeWrite<T>(sessionID: string, run: () => Promise<T>): Promise<T> {
+export function serializeWrite<T>(sessionID: string, run: () => Promise<T>): Promise<T> {
   const previous = inFlight.get(sessionID) ?? Promise.resolve()
   const next = previous.then(run)
   inFlight.set(
@@ -239,7 +200,7 @@ export async function updateRecord(
   return serializeWrite(sessionID, async () => {
     const existing = await fetchMetadata(sdk, sessionID)
     const current = parseRecord(existing[METADATA_KEY])
-    const hasCurrent = current.plan !== undefined || current.build !== undefined
+    const hasCurrent = Object.hasOwn(existing, METADATA_KEY)
     const seed: ModelsRecord = hasCurrent ? current : parseLegacy(existing[LEGACY_METADATA_KEY])
     const next = updater(seed)
     if (!next || next === seed) return seed
@@ -257,7 +218,7 @@ export async function updateRecord(
 export async function readRecord(sdk: SdkAdapter, sessionID: string): Promise<ModelsRecord> {
   const existing = await fetchMetadata(sdk, sessionID)
   const current = parseRecord(existing[METADATA_KEY])
-  if (current.plan !== undefined || current.build !== undefined) return current
+  if (Object.hasOwn(existing, METADATA_KEY)) return current
   return parseLegacy(existing[LEGACY_METADATA_KEY])
 }
 
@@ -360,12 +321,16 @@ export async function mergeHomeFlush(
 
 /** Remove the persisted record for a session (used by /plan-diag reset). */
 export async function clearRecord(sdk: SdkAdapter, sessionID: string): Promise<void> {
-  try {
+  await serializeWrite(sessionID, async () => {
     const existing = await fetchMetadata(sdk, sessionID)
     const next = { ...existing }
-    delete next[METADATA_KEY]
+    next[METADATA_KEY] = {}
     await sdk.setMetadata(sessionID, next)
-  } catch (err) {
-    console.error(`plan-review: clearRecord failed for session=${sessionID}: ${(err as Error)?.message ?? String(err)}`)
-  }
+  })
+}
+
+export function recordFromMetadata(metadata: Record<string, unknown>): ModelsRecord {
+  return Object.hasOwn(metadata, METADATA_KEY)
+    ? parseRecord(metadata[METADATA_KEY])
+    : parseLegacy(metadata[LEGACY_METADATA_KEY])
 }

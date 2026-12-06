@@ -4,15 +4,15 @@
 
 Plan review plugin for [opencode](https://opencode.ai). Opens plans in `$EDITOR`, returns a unified diff of the user's edits as feedback for the model.
 
-> **Branch note:** this is the `v2` branch (version `0.4.0-alpha.3`), targeting **opencode2** — the Effect-based host. Type checking needs a host source checkout: set `OPENCODE2_SOURCE` to its root, or keep it at `../opencode` / `../opencode-v2`. The published `0.3.x` line for opencode V1 lives on `main`; the V1 sections below are retained for reference.
+> **Branch note:** this is the `host-2.4.1` branch (version `0.4.0-alpha.4`), targeting the opencode2 2.4.1 host. Type checking needs a host source checkout of the 2.4.1 line: set `OPENCODE2_SOURCE` to its root, or keep one at `../opencode` / `../opencode-v2`. The published `0.3.x` line for opencode V1 lives on `main`; the V1 sections below are retained for reference.
 
 ## V2 (opencode2) quick start
 
-Add the plugin **directory** to `~/.config/opencode-v2/opencode.jsonc`:
+Add the plugin **directory** to the profile config:
 
 ```jsonc
 {
-  "plugins": ["/Users/moonug/projects/opencode-planning-v2/plugin"]
+  "plugins": ["/abs/path/to/opencode-planning/plugin"]
 }
 ```
 
@@ -20,19 +20,30 @@ Restart opencode2. After rebuilding the host binary, kill stale `opencode2 serve
 
 What differs from V1:
 
-- per-session model picks are stored as durable session instruction entries (`planReviewModels`), not session metadata round-trips;
-- model picks are captured from the `model.request` hook (primary requests only), not `chat.message`;
-- `plan_review`, `set_build_model`, `plan_diag` are tools; opencode2 has no plugin command registration, so declare `/plan-diag`-style shortcuts in `config.commands` if you want them;
-- explicit picker picks arrive as `session.model.selected` events and are attributed to the session's current agent (the event carries no agent);
-- V1's `experimental.primary_tools` injection, tool-description rewrites and `messages.transform` have no opencode2 equivalent (host-blocked; see `AGENTS.md`);
+- model selections are native (`Session.experimental.agentModels`, TUI `ui.model.snapshot()`); `planReviewModels` session metadata is a legacy fallback only;
+- `set_build_model` writes a pinned native Build selection; the plugin no longer captures implicit requests or picker events;
+- review defaults to a local agterm web overlay; `mode: "editor"` uses `$EDITOR` instead;
+- `plan_review`, `set_build_model`, `plan_diag` are tools; opencode2 has no plugin command registration, so declare `/plan-diag`-style shortcuts in `config.commands`;
 - agent permissions are patched through `agent.transform` rules (plan may call `plan_review`, build may not);
-- the TUI sidebar (`./tui` → `plugin/tui-v2.tsx`) reads only public session data.
+- the TUI sidebar (`./tui` → `plugin/tui-v2.tsx`) reads `ui.model.snapshot()` and public session data.
+
+### Web review (webrev)
+
+`plan_review` renders the plan as Markdown in an agterm overlay by default. Only Submit with no notes approves the plan; Submit with notes returns them to the planning agent; Cancel, interruption and helper errors never approve or switch the agent. The TUI has five seconds to claim a request; after that the review has no time limit. This mode needs macOS, an active agterm pane, Python 3.10+ and agterm 0.38.1+ with `cookbook/annotate-document`. Pass `mode: "editor"` for the `$EDITOR` flow.
 
 ### Slash commands
 
-Copy [`plugin/commands-v2.jsonc`](plugin/commands-v2.jsonc) into `~/.config/opencode-v2/opencode.jsonc` (merge the `commands` key) to get `/plan-diag`, `/set-build-model` and `/plan-review`. The host substitutes `$ARGUMENTS` with whatever follows the command name. Equivalent markdown files under `~/.config/opencode-v2/commands/*.md` are scanned too.
+Copy [`plugin/commands-v2.jsonc`](plugin/commands-v2.jsonc) into the profile config (merge the `commands` key) to get `/plan-diag`, `/set-build-model` and `/plan-review`. The host substitutes `$ARGUMENTS` with whatever follows the command name.
 
-Requirements: Python 3.x (stdlib only) and an opencode2 build containing the plugin hook commit — see `AGENTS.md` for the rebuild recipe.
+### Development
+
+```sh
+cd plugin
+npm install
+OPENCODE2_SOURCE=/path/to/opencode npm run typecheck
+OPENCODE2_SOURCE=/path/to/opencode npm test
+python3 bin/plan-review.py --test
+```
 
 ## Origin
 

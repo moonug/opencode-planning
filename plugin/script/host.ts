@@ -22,15 +22,16 @@ export function writeHostTsconfig(): string {
       extends: "./tsconfig.json",
       compilerOptions: {
         paths: {
-          "@opencode-ai/plugin/v2/tui": [hostPath("packages/plugin/src/v2/tui/index.ts")],
-          "@opencode-ai/plugin/v2/tui/*": [hostPath("packages/plugin/src/v2/tui/*")],
-          "@opencode-ai/plugin/v2": [hostPath("packages/plugin/src/v2/promise/index.ts")],
-          "@opencode-ai/plugin/v2/*": [hostPath("packages/plugin/src/v2/promise/*")],
-          "@opencode-ai/plugin/*": [hostPath("packages/plugin/src/*")],
-          "@opencode-ai/schema/*": [hostPath("packages/schema/src/*")],
-          "@opencode-ai/client/*": [hostPath("packages/client/src/*")],
-          "@opencode-ai/ai": [hostPath("packages/ai/src/index.ts")],
-          "@opencode-ai/ai/*": [hostPath("packages/ai/src/*")],
+          "@opencode/plugin": [hostPath("packages/plugin/src/promise/index.ts")],
+          "@opencode/plugin/tool": [hostPath("packages/plugin/src/promise/tool.ts")],
+          "@opencode/plugin/session": [hostPath("packages/plugin/src/promise/session.ts")],
+          "@opencode/plugin/rpc": [hostPath("packages/plugin/src/rpc.ts")],
+          "@opencode/plugin/tui": [hostPath("packages/plugin/src/tui/index.ts")],
+          "@opencode/plugin/*": [hostPath("packages/plugin/src/promise/*")],
+          "@opencode/schema/*": [hostPath("packages/schema/src/*")],
+          "@opencode/client/*": [hostPath("packages/client/src/*")],
+          "@opencode/ai": [hostPath("packages/ai/src/index.ts")],
+          "@opencode/ai/*": [hostPath("packages/ai/src/*")],
         },
       },
     }),
@@ -45,12 +46,12 @@ function resolveHostRoot(): string {
     join(PLUGIN_DIR, "../../opencode-v2"),
   ].filter((candidate): candidate is string => Boolean(candidate))
   const found = candidates.find((candidate) =>
-    existsSync(join(candidate, "packages/plugin/src/v2/tui/index.ts")),
+    existsSync(join(candidate, "packages/plugin/src/tui/index.ts")),
   )
   if (found) return realpathSync(found)
   console.error(
-    "host: no opencode2 host checkout with packages/plugin/src/v2/tui. " +
-      "Set OPENCODE2_SOURCE to the host repo root on the vibeguard-hooks branch.\nChecked: " +
+    "host: no opencode2 host checkout with packages/plugin/src/tui. " +
+      "Set OPENCODE2_SOURCE to the host repo root (2.4.1 line).\nChecked: " +
       candidates.join(", "),
   )
   process.exit(1)

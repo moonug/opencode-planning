@@ -4,27 +4,20 @@ import { testRender } from "@opentui/solid"
 import plugin from "../tui-v2"
 
 // Real host shape: context = { options, location, client, data, keymap, ui },
-// and ui.slot(name, render) (packages/plugin/src/v2/tui/context.ts:183).
-let slotName: string | undefined
-let render: ((input: { sessionID: string }) => unknown) | undefined
+// ui.model.snapshot() holds the authoritative per-agent selections and
+// ui.slot({ append, render }) contributes the sidebar.
+delete process.env.AGTERM_SESSION_ID
+delete process.env.AGTERM_PANE_ID
+
+let slot: { append: string } | undefined
+let render: ((props: { sessionID: string }) => unknown) | undefined
 const cleanup = plugin.setup({
   options: {},
   location: { directory: "/workspace" },
   client: {},
   keymap: {},
   data: {
-    session: {
-      get: () => ({ agent: "plan", model: { providerID: "ya-glm", id: "glm" } }),
-      message: {
-        list: () => [
-          {
-            type: "assistant",
-            agent: "build",
-            model: { providerID: "openai", id: "gpt-5" },
-          },
-        ],
-      },
-    },
+    session: { get: () => ({ agent: "plan" }) },
     location: {
       model: {
         list: () => [
@@ -35,16 +28,26 @@ const cleanup = plugin.setup({
     },
   },
   ui: {
-    slot: (name: string, view: (input: { sessionID: string }) => unknown) => {
-      slotName = name
-      render = view
+    model: {
+      snapshot: () => ({
+        sessionID: "ses_test",
+        agentID: "plan",
+        agentModels: {
+          plan: { providerID: "ya-glm", modelID: "glm", pinned: true },
+          build: { providerID: "openai", modelID: "gpt-5" },
+        },
+      }),
+    },
+    slot: (input: { append: string; render: (props: { sessionID: string }) => unknown }) => {
+      slot = input
+      render = input.render
       return () => {}
     },
   },
 } as never)
 
 if (plugin.id !== "plan-review.tui" || !render) throw new Error("TUI plugin did not register its sidebar slot")
-if (slotName !== "sidebar.content") throw new Error(`TUI plugin registered slot ${slotName}, expected sidebar.content`)
+if (slot?.append !== "sidebar.content") throw new Error(`TUI plugin registered slot ${slot?.append}, expected sidebar.content`)
 const app = await testRender(() => render!({ sessionID: "ses_test" }), { width: 50, height: 8 })
 try {
   await app.renderOnce()

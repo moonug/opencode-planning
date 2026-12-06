@@ -1,45 +1,32 @@
 # AGENTS.md
 
-## V2 branch override (opencode2)
-
-This branch targets the opencode2 host (the fork's `vibeguard-hooks` branch), not the V1 fork. Everything below overrides the V1 guidance in this file.
+This branch targets the opencode2 2.4.1 host (`@opencode/plugin`, promise API), not the V1 fork. Everything below overrides the V1 guidance in this file.
 
 **Entrypoints**
-- Server plugin: package root `.` → `plugin/v2/index.ts`, default export `{ id, setup }` (promise plugin API). Load it by plugin DIRECTORY path in `~/.config/opencode-v2/opencode.jsonc`: `"plugins": ["/Users/moonug/projects/opencode-planning-v2/plugin"]`.
-- TUI: `./tui` → `plugin/tui-v2.tsx` (sidebar widget; reads only public session data).
+- Server plugin: package root `.` → `plugin/server.ts` → `plugin/v2/index.ts`, default export `{ id, setup }`. Load it by plugin DIRECTORY path in the profile config.
+- TUI: `./tui` → `plugin/tui-v2.tsx`; the host resolves `<dir>/tui` for a directory plugin. It contributes one `sidebar.content` slot.
 - `plugin/index.ts` / `plugin/tui-plugin.tsx` are retained V1 references. Do not run the V1 self-installer or create command/TUI symlinks on this branch.
 
 **Host contract (verified against the real source, not fakes)**
-- Types come from `@opencode-ai/plugin/v2` in a host source checkout. `plugin/script/host.ts` finds it from `OPENCODE2_SOURCE`, else a sibling `../opencode` or `../opencode-v2`, and generates `.tsconfig.host.json` (gitignored) for tsc and Bun. The checkout's promise-bridge work (the `model.request`/`text.complete` hooks and `instructions` on SessionDomain) is load-bearing: never reset or stash that checkout.
-- Persistence: `session.instructions.entry.{list,put,remove}` (`v2InstructionAdapter` in `model-store.ts`). The old `context.storage` design (removed `plugin/v2.ts`) does not exist in the host.
-- Model capture: `session.hook("model.request")`, guard `kind === "primary"`. It fires AFTER the primary model is locked; `event.model` is a read-only `Model.Ref {id, providerID, variant?}`; the hook may reshape only `system`, `messages`, `headers`.
-- Picker capture: `context.event.subscribe({signal})` on setup, filter `session.model.selected`. The envelope is `{type, data: {sessionID, model}}` — `data`, not V1-style properties, and NO agent field. Attribute the pick to the session's current agent via `session.get({sessionID}).agent` (projector-maintained); hardcoding `"build"` would write plan-agent picks into the build slot, i.e. the V1 plan-model leak. The subscription reconnects after a 5s delay on stream error and is aborted by the cleanup returned from `setup`.
-- Echo guard: `exitPlanMode`'s own `switchModel` is broadcast back as `session.model.selected`. `writePicker` skips an IDENTICAL model (no-op, so a pinned entry keeps its `pinned` flag and `source`) — that equality rule carries the case; the `PickerGuard` window passed into `exitPlanMode` is defense-in-depth and is cleared in `finally` so a throwing switch cannot latch it and swallow the user's real picks.
-- Tools: promise tools declare `input`/`output` as Effect Schemas and return the plain decoded output value (`Schema.String` → string). Do NOT wrap in `{structured, content}` — that is an internal host shape.
-- Permissions: `agent.transform` + `AgentInfo.permissions` rules `{action, resource, effect}` (plan and build: `plan_review` allow, `plan_exit` deny).
-- Commands: opencode2 declares slash commands in the `commands` key of the config document (`{template, description?, agent?, model?, subtask?}`; `$ARGUMENTS`/`$1..$n` are substituted, input is appended when the template has no placeholder) or as markdown files under `<config dir>/{command,commands}/**/*.md`. `CommandDraft` has no `add`, so a plugin cannot register commands — `plugin/commands-v2.jsonc` is the snippet users merge into `~/.config/opencode-v2/opencode.jsonc`, and the v2 tools (`set_build_model`, `plan_diag`) replace the V1 slash commands.
-
-**Known residuals (not blocking, do at the next metadata migration)**
-- The host validates metadata keys against `^[a-z0-9][a-z0-9._-]*$`; `planReviewModels` starts lowercase and is fine, but keep the rule in mind when renaming.
-- `lastShownModels` (per-session provider list cache) never evicts entries for finished sessions.
-- The TUI sidebar's history fallback can mis-attribute a `model-switched` event (the event carries no agent), so a session that switched agents and models in the same turn may show the model under the wrong agent.
-
-**Host-blocked V1 features (not portable, by design)**
-- `experimental.primary_tools` injection — opencode2 has no mechanism at all (`ConfigV2.Agent` in `packages/core/src/config/agent.ts` has no `tools` field); porting it means a host-core feature, not a plugin change.
-- `tool.definition` rewrites — V1 suppressed `plan_review` and rewrote the `plan_exit` description; the promise `tool.transform` draft only has `add`.
-- `messages.transform` — exists only as a V1 type, there is no v2 hook.
-- See the V1 sections below for what these did.
+- Types come from `@opencode/plugin` in a host source checkout of the 2.4.1 line (`v241-local`). `plugin/script/host.ts` resolves it from `OPENCODE2_SOURCE`, else `../opencode` / `../opencode-v2`, and generates `.tsconfig.host.json` (gitignored) for tsc and Bun. That checkout needs its dependencies installed; the plugin pins `effect` to the host catalog version (4.1.0) and `@opentui/solid` 0.6.8.
+- Model state: native `Session.experimental.agentModels` and `ui.model.snapshot()` are authoritative. `set_build_model` writes a pinned native Build selection; the plugin keeps `planReviewModels` session metadata only as a legacy fallback and no longer captures implicit model requests.
+- Handoff: `exitPlanMode` reads the native Build entry (variant included). If it is missing, it accepts an explicit `agent.build.model`, then `config.model`; it never borrows the Plan model and never scans history. A configuration fallback becomes the Session's unpinned Build selection.
+- Tools: promise tools declare `input`/`output` as Effect Schemas and return the decoded value through `textResult`. Do NOT wrap in `{structured, content}` — that is an internal host shape.
+- Permissions: `agent.transform` + `Agent.Info.permissions` rules `{action, resource, effect}` keep `plan_review` allowed and `plan_exit` denied for both agents.
+- Web review: `plan_review` defaults to a local agterm web review (`mode: "editor"` opts out). It uses `@opencode/plugin/rpc` plus `webrev/scripts/webrev.py` and agterm's `cookbook/annotate-document`. Only Submit with no notes approves; cancel, interruption and helper errors never approve or switch. The TUI has five seconds to claim a request; after that the review has no time limit.
+- Commands: config-document `commands` (`plugin/commands-v2.jsonc`); a plugin cannot register them.
 
 **Host build requirement**
-- The v2 plugin needs an opencode2 build containing the `vibeguard-hooks` commit `feat(plugin): expose model.request/text.complete hooks and session instructions`.
-- Rebuild from the host checkout: `cd "$OPENCODE2_SOURCE/packages/cli" && bun run build --single --skip-install --outdir=dist-opencode2`; `~/.local/bin/opencode2-bin` is a symlink into that dist, so it refreshes in place.
-- The wrapper `~/.local/bin/opencode2` sets `OPENCODE_CONFIG_DIR` (`OPENCODE_V2_CONFIG_DIR` to override). A running daemon keeps the config from its start: kill stale `opencode2 serve --service` processes after a rebuild (SIGTERM is ignored; use SIGKILL). Plugin reload is all-or-nothing per location — one throwing plugin (e.g. `ponytail-v2` calling the removed `editor.add`) leaves the location with ZERO plugins.
+- The plugin needs an opencode2 2.4.1 build. Rebuild from the host checkout: `cd "$OPENCODE2_SOURCE/packages/cli" && bun run build --single --skip-install --outdir=dist-opencode2`; `~/.local/bin/opencode2-bin` is a symlink into that dist, so it refreshes in place.
+- The wrapper `~/.local/bin/opencode2` sets `OPENCODE_CONFIG_DIR` (`OPENCODE_V2_CONFIG_DIR` to override). A running daemon keeps the config from its start: kill stale `opencode2 serve --service` processes after a rebuild (SIGTERM is ignored; use SIGKILL). Plugin reload is all-or-nothing per location — one throwing plugin leaves the location with ZERO plugins.
 - Plugin config quirks: ids are paths, duplicate ids abort the whole reload, and removal syntax is `-<id>`.
 - After the first boot `plugin list` can return empty while activation settles; query again.
 
 **Validation**
-- `bun run typecheck` (wraps tsc; ignores the checkout's own pre-existing diagnostics), `bun test ../tests/`, `python3 bin/plan-review.py --test`, `bun tests/v2-tui-smoke.tsx`.
-- E2E: `~/.local/bin/opencode2 plugin list` must contain `opencode-plan-review`; `~/.local/bin/opencode2 debug agents` must show the plan/build `plan_review` rules.
+- `OPENCODE2_SOURCE=<host> npm run typecheck` (wraps tsc; ignores the checkout's own pre-existing diagnostics).
+- `OPENCODE2_SOURCE=<host> npm test` (24 bun tests plus the TUI smoke; Bun prints a harmless `tsconfig-override` internal warning).
+- `python3 bin/plan-review.py --test`.
+- E2E: `~/.local/bin/opencode2 plugin list` must contain `opencode-plan-review`; `debug agents` must show the plan/build `plan_review` rules.
 
 The V1 guidance below applies only when maintaining the retained legacy entrypoints or the V1 branch.
 

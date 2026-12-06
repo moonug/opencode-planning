@@ -1,18 +1,18 @@
 import { strict as assert } from "node:assert"
 import { test } from "bun:test"
-import { readRecord, v1SdkAdapter, v2InstructionAdapter, v2SdkAdapter, writeCommand, writePicker } from "../plugin/model-store"
+import { nativeMetadataAdapter, readRecord, v1SdkAdapter, v2SdkAdapter, writeCommand, writePicker } from "../plugin/model-store"
+
+function memorySession() {
+  const metadata = new Map<string, Record<string, unknown>>()
+  return {
+    get: async ({ sessionID }: { sessionID: string }) => ({ metadata: metadata.get(sessionID) ?? {} }),
+    update: async ({ sessionID, metadata: value }: { sessionID: string; metadata: Record<string, unknown> }) =>
+      void metadata.set(sessionID, value),
+  }
+}
 
 function memorySdk() {
-  const entries = new Map<string, unknown>()
-  return v2InstructionAdapter({
-    instructions: {
-      entry: {
-        list: async () => Array.from(entries, ([key, value]) => ({ key, value })),
-        put: async ({ key, value }: { key: string; value: unknown }) => void entries.set(key, value),
-        remove: async ({ key }: { key: string }) => void entries.delete(key),
-      },
-    },
-  })
+  return nativeMetadataAdapter(memorySession() as never)
 }
 
 test("v1 adapter puts metadata under the request body", async () => {
@@ -51,17 +51,8 @@ test("legacy TUI v2 adapter puts metadata at the top level", async () => {
   })
 })
 
-test("V2 Promise adapter stores the record as an instruction entry", async () => {
-  const entries = new Map<string, unknown>()
-  const adapter = v2InstructionAdapter({
-    instructions: {
-      entry: {
-        list: async () => Array.from(entries, ([key, value]) => ({ key, value })),
-        put: async ({ key, value }) => void entries.set(key, value),
-        remove: async ({ key }) => void entries.delete(key),
-      },
-    },
-  })
+test("native metadata adapter replaces the complete record", async () => {
+  const adapter = nativeMetadataAdapter(memorySession() as never)
 
   await adapter.setMetadata("ses_v2", { planReviewModels: { build: "model" } })
   assert.deepEqual(await adapter.getMetadata("ses_v2"), { planReviewModels: { build: "model" } })

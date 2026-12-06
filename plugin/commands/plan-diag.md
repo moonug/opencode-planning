@@ -4,26 +4,25 @@ description: inspect durable plan-review model state for the current session
 
 # /plan-diag
 
-Inspect what the plan-review plugin currently knows about models and the
-active session. Useful when build exited on the wrong model and you need
-to find out why the priority chain resolved that target.
+Inspect the native Plan and Build model selections for the active session.
+Use this when the Planning handoff did not use the expected Build model.
 
-Usage: `/plan-diag` — prints current state
-       `/plan-diag reset` — clears the durable planReviewModels record for
-                            the current session only. Other sessions keep
-                            their records.
+Usage: `/plan-diag` — print current selections
+       `/plan-diag reset` — clear Plan and Build selections for this session
 
 Output sections:
 
-1. **planReviewModels record** — durable, per-session plan/build selections.
-   `/set-build-model` records are pinned; implicit prompt captures do not
-   overwrite them.
-2. **Current session** — the session ID and resolution chain.
+1. **Plan and Build selections** — the current session's durable model,
+   variant, and pin state, if selected.
+2. **Current session** — the session ID.
 
-If a V2 picker choice does not appear, submit a prompt or command so the
-selection is committed to the session. You can also use:
+Selections are saved immediately and do not change the executing model or
+agent. Global model preferences seed new sessions only. A reset clears this
+session's selections; it does not change global preferences.
+
+You can also use:
 
 - `/set-build-model <provider>/<model>` before approving the plan
-- Switch to build, pick a model, submit once, then switch back to plan
+- Choose a model for Build in the model picker
 
 Diagnostic log lines `plan-review: ...` are emitted to the opencode log.

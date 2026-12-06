@@ -84,8 +84,8 @@ For kitty: enable `allow_remote_control yes` and `listen_on unix:/tmp/kitty-$KIT
 cd plugin
 npm install
 python3 bin/plan-review.py --test
-npm run typecheck
-npm test
+OPENCODE2_SOURCE=/path/to/opencode npm run typecheck
+OPENCODE2_SOURCE=/path/to/opencode npm test
 ```
 
 Override the helper path with `PLAN_REVIEW_SCRIPT=<absolute>` if not running from a clone.
